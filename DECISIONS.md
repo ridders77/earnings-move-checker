@@ -20,3 +20,15 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **Only completed sessions are cached (16:00 ET close + 2 h settle).** A partial intraday bar is never written.
 - **An empty download raises instead of caching an empty table** (refuse rather than guess).
 - **Data paths are in `emc/paths.py`, under `<repo>/data` by default; the `EMC_DATA_DIR` environment variable overrides it.**
+- **Earnings history from Yahoo `get_earnings_dates(limit=40)`, about 10 years including upcoming, cached for 24 h in `data/cache/earnings/`.** It warns if there are fewer than 12 past dates. Timing comes from the existing BMO/AMC rule.
+- **SEC: only original `8-K` forms with Item 2.02 count.** `8-K/A` amendments restate an earlier filing; they are not the announcement.
+- **EDGAR `acceptanceDateTime` is read as US/Eastern wall-clock time even though it ends in `Z`.** This is EDGAR's known convention; its filing window is 06:00–22:00 ET. A built-in self-check warns on any time before 06:00, which would mean the convention changed. ⚠ It has not been verified live, because SEC blocked this machine (see report).
+- **The ±1-day match window is in calendar days.** If several filings qualify, the closest day wins, ties go to the earliest acceptance, and each filing confirms at most one event.
+- **SEC timing comes from acceptance time: before 09:30 = BMO, 16:00 or later = AMC, 09:30–16:00 = INTRADAY.**
+- **When the filing is on a different day from Yahoo's date, the two are compared by reaction session (the first close that reflects the news), not by label.** For example, AMC on Thursday and a filing at 07:00 Friday describe the same price window, so Yahoo's label is kept with `source="yfinance+sec_8k"`. If the windows differ, the SEC wins on both date and timing, and the conflict is logged.
+- **An INTRADAY filing only bounds the release from above.** Yahoo's label is kept if it reacts on or before the filing day; otherwise timing is UNKNOWN (confirmed date, no guessed timing).
+- **Yahoo UNKNOWN filled in by SEC is not logged as a conflict.**
+- **The `source` column of confirmed events says where the timing came from:** `sec_8k`, `yfinance+sec_8k` or `yfinance` (unconfirmed). This keeps the standard 5-column table; the full per-event audit (accession number, acceptance time, offset, conflict) is a separate table.
+- **SEC cache: `company_tickers.json` 7 days, main submissions file 12 h, older submission pages never expire.** If SEC fails, a stale cached copy is used with a warning; with no cache, events stay `confirmed=False` (never guessed).
+- **SEC rate is capped at 8 requests/s (≥0.125 s spacing, process-wide lock)**, under the 10/s limit.
+- **When SEC refused this machine, the User-Agent was not altered and requests were not retried in a loop.** Changing identity to get past a block would breach the fair-access rules.
