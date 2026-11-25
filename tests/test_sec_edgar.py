@@ -13,12 +13,12 @@ import pytest
 
 from emc.data.sec_edgar import (
     MIN_INTERVAL_S,
-    USER_AGENT,
     SecClient,
     SecUnavailable,
     acceptance_to_et,
     parse_company_tickers,
     parse_submissions,
+    sec_user_agent,
 )
 
 FIX = Path(__file__).parent / "fixtures" / "sec"
@@ -46,9 +46,23 @@ class FakeSession:
         return FakeResponse(200, json.loads((FIX / url.rsplit("/", 1)[1]).read_text()))
 
 
-def test_user_agent_is_declared():
-    assert SecClient().session.headers["User-Agent"] == USER_AGENT
-    assert "earnings-move-checker" in USER_AGENT and "@" in USER_AGENT
+def test_user_agent_comes_from_setting(monkeypatch):
+    monkeypatch.setenv("SEC_USER_AGENT", "Jane Doe jane@uni.example.org")
+    assert SecClient().session.headers["User-Agent"] == "Jane Doe jane@uni.example.org"
+
+
+@pytest.mark.parametrize("value, why", [
+    ("", "not set"),
+    ("Jane Doe", "no contact e-mail"),
+    ("Ridley Dawrant YOUR.REAL@EMAIL", "placeholder"),
+])
+def test_unusable_user_agent_is_refused(monkeypatch, tmp_path, value, why):
+    monkeypatch.setenv("SEC_USER_AGENT", value)
+    with pytest.raises(SecUnavailable, match=why):
+        sec_user_agent()
+    # The client refuses before any request is sent.
+    with pytest.raises(SecUnavailable, match=why):
+        SecClient(cache_dir=tmp_path).get_json("https://www.sec.gov/x.json", "x.json", None)
 
 
 def test_parse_company_tickers():

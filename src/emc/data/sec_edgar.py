@@ -6,7 +6,9 @@ dated on/near the announcement confirms the date, and its EDGAR *acceptance
 time* bounds when the news became public.
 
 Fair access (https://www.sec.gov/os/accessing-edgar-data):
-  * a declared User-Agent with a contact (``USER_AGENT``);
+  * a declared User-Agent with a contact: the ``SEC_USER_AGENT`` setting from
+    the gitignored ``.env`` (see :mod:`emc.settings`); without a usable one we
+    refuse to call SEC rather than send an anonymous or placeholder identity;
   * at most 10 requests per second (we space requests >= 0.125 s apart);
   * every response is cached on disk under ``data/cache/sec/`` and reused.
 
@@ -35,10 +37,12 @@ import pandas as pd
 
 from emc.data.calendar import ET
 from emc.paths import CACHE_DIR
+from emc.settings import get_setting
 
 log = logging.getLogger(__name__)
 
-USER_AGENT = "earnings-move-checker Ridley Dawrant 340224103+ridders77@users.noreply.github.com"
+USER_AGENT_SETTING = "SEC_USER_AGENT"
+PLACEHOLDER_MARKERS = ("YOUR.REAL", "EXAMPLE.COM", "YOUR_EMAIL", "YOUR@")
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/{name}"
 MIN_INTERVAL_S = 0.125  # 8 requests/s at most, under SEC's 10/s limit
@@ -53,6 +57,22 @@ FILING_COLUMNS = ["accession", "form", "filing_date", "acceptance_et", "items"]
 
 class SecUnavailable(RuntimeError):
     """SEC could not be reached or refused the request, and no cached copy exists."""
+
+
+def sec_user_agent() -> str:
+    """The declared User-Agent, from the ``SEC_USER_AGENT`` setting.
+
+    Raises :class:`SecUnavailable` if it is unset, has no e-mail address, or
+    still holds a placeholder: SEC requires a real contact, so we refuse.
+    """
+    ua = get_setting(USER_AGENT_SETTING)
+    if ua is None:
+        raise SecUnavailable(f"{USER_AGENT_SETTING} is not set (add it to .env: 'Name you@example.org')")
+    if "@" not in ua:
+        raise SecUnavailable(f"{USER_AGENT_SETTING} has no contact e-mail address")
+    if any(m in ua.upper() for m in PLACEHOLDER_MARKERS):
+        raise SecUnavailable(f"{USER_AGENT_SETTING} still holds a placeholder e-mail; put your real one in .env")
+    return ua
 
 
 # ---------------------------------------------------------------------------
@@ -130,7 +150,7 @@ class SecClient:
             import requests
 
             s = requests.Session()
-            s.headers.update({"User-Agent": USER_AGENT, "Accept-Encoding": "gzip, deflate"})
+            s.headers.update({"User-Agent": sec_user_agent(), "Accept-Encoding": "gzip, deflate"})
             self._session = s
         return self._session
 
@@ -158,9 +178,10 @@ class SecClient:
         if blocked is not None and dt.datetime.now(dt.UTC) < blocked:
             return self._stale_or_raise(path, f"SEC refused an earlier request; not retrying before {blocked:%H:%M} UTC")
 
+        session = self.session  # raises SecUnavailable if SEC_USER_AGENT is unusable
         self._throttle()
         try:
-            r = self.session.get(url, timeout=30)
+            r = session.get(url, timeout=30)
         except Exception as exc:  # noqa: BLE001 - any transport error
             return self._stale_or_raise(path, f"{url}: {exc}")
         if r.status_code != 200:
