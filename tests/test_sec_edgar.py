@@ -70,11 +70,26 @@ def test_parse_company_tickers():
     assert m == {"TEST": 42, "AAPL": 320193}
 
 
-def test_acceptance_time_read_as_eastern_despite_z():
-    ts = acceptance_to_et("2026-10-29T16:31:02.000Z")
-    assert (ts.hour, ts.minute) == (16, 31)          # not 12:31 (which a UTC reading would give)
+def test_acceptance_time_is_utc_converted_to_eastern():
+    ts = acceptance_to_et("2026-10-29T20:31:02.000Z")
     assert str(ts.tz) == "America/New_York"
-    assert ts.tz_convert("UTC").hour == 20           # 16:31 EDT = 20:31 UTC (DST until 1 Nov 2026)
+    assert (ts.hour, ts.minute) == (16, 31)          # 20:31 UTC - 4 h (EDT) = 16:31 ET
+
+
+def test_acceptance_time_real_aapl_pair_across_dst():
+    # Hand-checked on Apple's real 8-Ks (accessions 0000320193-26-000018 and -000024).
+    # Apple releases at 16:30 ET every quarter; in UTC that is 20:30 under EDT (UTC-4)
+    # and 21:30 under EST (UTC-5, from 1 Nov 2026). Both must come back as 16:30 ET.
+    jul = acceptance_to_et("2026-07-30T20:30:28.000Z")
+    nov = acceptance_to_et("2026-11-02T21:30:23.000Z")
+    assert (jul.date(), jul.hour, jul.minute) == (dt.date(2026, 7, 30), 16, 30)
+    assert (nov.date(), nov.hour, nov.minute) == (dt.date(2026, 11, 2), 16, 30)
+
+
+def test_acceptance_late_evening_utc_belongs_to_previous_et_day():
+    # 01:52 UTC on 4 Aug 2006 = 21:52 EDT on 3 Aug: the date changes too.
+    ts = acceptance_to_et("2006-08-04T01:52:48.000Z")
+    assert (ts.date(), ts.hour, ts.minute) == (dt.date(2006, 8, 3), 21, 52)
 
 
 def test_parse_submissions_keeps_only_original_8k_with_item_202():
@@ -86,9 +101,9 @@ def test_parse_submissions_keeps_only_original_8k_with_item_202():
 
 
 def test_parse_submissions_warns_on_impossible_time(caplog):
-    block = {"accessionNumber": ["x"], "filingDate": ["2026-01-02"], "acceptanceDateTime": ["2026-01-02T03:00:00.000Z"],
+    block = {"accessionNumber": ["x"], "filingDate": ["2026-01-02"], "acceptanceDateTime": ["2026-01-02T09:00:00.000Z"],
              "form": ["8-K"], "items": ["2.02"]}
-    parse_submissions(block)
+    parse_submissions(block)  # 09:00 UTC = 04:00 EST, before EDGAR opens
     assert "convention may have changed" in caplog.text
 
 

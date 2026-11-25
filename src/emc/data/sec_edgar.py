@@ -15,11 +15,14 @@ Fair access (https://www.sec.gov/os/accessing-edgar-data):
 Acceptance-time convention
 --------------------------
 The submissions JSON writes ``acceptanceDateTime`` like
-``"2024-08-01T16:30:41.000Z"``. Despite the ``Z`` suffix, EDGAR stamps these
-in **US/Eastern wall-clock time** (EDGAR accepts filings 06:00-22:00 ET). We
-therefore read the digits as ET. Self-check: a value before 06:00 would be
-impossible under this reading, so :func:`parse_submissions` logs a warning if
-it sees one, which would mean the convention has changed.
+``"2026-07-30T20:30:28.000Z"``. The ``Z`` is meant literally: the time is
+**UTC**, and we convert it to US/Eastern. Evidence (live data, Nov 2026): Apple's
+8-Ks read 20:30Z in July (EDT) and 21:30Z in November (EST). That one-hour jump
+when the clocks change is what a fixed 16:30 ET release looks like in UTC; an
+ET wall-clock stamp would not move. Nvidia shows the same (20:21Z -> 21:20Z).
+Self-check: EDGAR accepts filings 06:00-22:00 ET, so :func:`parse_submissions`
+logs a warning for a converted time outside that window, which would mean the
+convention has changed.
 """
 
 from __future__ import annotations
@@ -86,11 +89,13 @@ def parse_company_tickers(data: dict[str, Any]) -> dict[str, int]:
 
 
 def acceptance_to_et(value: str) -> pd.Timestamp:
-    """Parse an EDGAR ``acceptanceDateTime`` as US/Eastern wall-clock time (see module docstring)."""
-    naive = pd.Timestamp(value.rstrip("Z").replace("T", " "))
-    if naive.tzinfo is not None:
-        naive = naive.tz_localize(None)
-    return naive.tz_localize(ET)
+    """Parse an EDGAR ``acceptanceDateTime`` (UTC, see module docstring) and convert it to US/Eastern.
+
+    Example: ``"2026-11-02T21:30:23.000Z"`` -> 2026-11-02 16:30:23 EST (UTC-5).
+    """
+    ts = pd.Timestamp(value)
+    ts = ts.tz_localize("UTC") if ts.tzinfo is None else ts.tz_convert("UTC")
+    return ts.tz_convert(ET)
 
 
 def parse_submissions(block: dict[str, list]) -> pd.DataFrame:
@@ -107,9 +112,9 @@ def parse_submissions(block: dict[str, list]) -> pd.DataFrame:
         if form != "8-K" or "2.02" not in items:
             continue
         acc = acceptance_to_et(block["acceptanceDateTime"][i])
-        if acc.time() < dt.time(6, 0):
-            log.warning("acceptance %s before 06:00 ET: EDGAR time convention may have changed",
-                        block["acceptanceDateTime"][i])
+        if not dt.time(6, 0) <= acc.time() <= dt.time(22, 0):
+            log.warning("acceptance %s is %s ET, outside EDGAR's 06:00-22:00 window: "
+                        "time convention may have changed", block["acceptanceDateTime"][i], f"{acc:%H:%M}")
         rows.append({
             "accession": block["accessionNumber"][i],
             "form": form,
