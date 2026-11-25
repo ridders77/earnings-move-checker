@@ -71,8 +71,27 @@ EARNINGS_EVENTS: tuple[Column, ...] = (
     Column("confirmed", "bool"),
 )
 
+# Daily price history (stage 1). Prices are split-adjusted, NOT dividend-adjusted;
+# dividends and splits are explicit columns so a total return can be built
+# transparently: r_t = (close_t + dividend_t) / close_{t-1} - 1.
+PRICE_HISTORY: tuple[Column, ...] = (
+    Column("source", "str"),
+    Column("snapshot_ts", "utc_ts"),          # when the row was downloaded
+    Column("ticker", "str"),
+    Column("date", "date"),                   # US/Eastern trading date
+    Column("open", "float", nullable=True, non_negative=True),
+    Column("high", "float", nullable=True, non_negative=True),
+    Column("low", "float", nullable=True, non_negative=True),
+    Column("close", "float", nullable=True, non_negative=True),
+    Column("volume", "count", nullable=True),
+    Column("dividend", "float", non_negative=True),     # cash per share going ex on this date (0 = none)
+    Column("split_ratio", "float", non_negative=True),  # new shares per old share effective this date (1 = none)
+    Column("close_raw", "float", nullable=True, non_negative=True),  # close as actually traded that day
+)
+
 OPTION_QUOTES_COLUMNS: list[str] = [c.name for c in OPTION_QUOTES]
 EARNINGS_EVENTS_COLUMNS: list[str] = [c.name for c in EARNINGS_EVENTS]
+PRICE_HISTORY_COLUMNS: list[str] = [c.name for c in PRICE_HISTORY]
 
 
 class SchemaError(ValueError):
@@ -208,6 +227,43 @@ def validate_earnings_events(df: pd.DataFrame) -> pd.DataFrame:
     if problems:
         raise SchemaError("earnings_events", problems)
     return df
+
+
+def validate_price_history(df: pd.DataFrame) -> pd.DataFrame:
+    """Validate a price-history table and return it unchanged.
+
+    Checks: exact columns and types, no negative prices, split_ratio > 0,
+    one row per (ticker, date), low <= high where both are present.
+
+    Raises:
+        SchemaError: listing every problem found.
+    """
+    problems = _validate(df, PRICE_HISTORY, "price_history")
+    cols = set(df.columns) if isinstance(df, pd.DataFrame) else set()
+    if not problems:
+        dup = df.duplicated(subset=["ticker", "date"])
+        if dup.any():
+            problems.append(f"{int(dup.sum())} duplicate (ticker, date) row(s)")
+        if (df["split_ratio"] <= 0).any():
+            problems.append("'split_ratio' must be > 0")
+        both = df["low"].notna() & df["high"].notna()
+        bad = both & (df["low"] > df["high"])
+        if bad.any():
+            problems.append(f"low > high on {int(bad.sum())} row(s)")
+    elif {"ticker", "date"} <= cols and df.duplicated(subset=["ticker", "date"]).any():
+        problems.append("duplicate (ticker, date) rows")
+    if problems:
+        raise SchemaError("price_history", problems)
+    return df
+
+
+def empty_price_history() -> pd.DataFrame:
+    """Return an empty, valid price-history table."""
+    out = pd.DataFrame({c.name: pd.Series(dtype=float) for c in PRICE_HISTORY})
+    for name in ("source", "ticker", "date"):
+        out[name] = pd.Series(dtype=object)
+    out["snapshot_ts"] = pd.Series(dtype="datetime64[ns, UTC]")
+    return out[PRICE_HISTORY_COLUMNS]
 
 
 def empty_option_quotes() -> pd.DataFrame:

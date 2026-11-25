@@ -13,3 +13,10 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **A snapshot file is on schedule only if every quote in it is.** One run takes about 13 minutes, so the first and last timestamps are both reported.
 - **Snapshot rows get `source="snapshot"`** (the loader they came through), as CLAUDE.md's example shows. The original vendor (Yahoo) is documented in emc-data.
 - **Upcoming earnings from snapshots come from the latest file that lists the ticker, not a union of all days.** A date Yahoo later moved would otherwise survive as a phantom event. The full day-by-day history is available separately (`load_earnings_snapshots`).
+- **Prices: store Yahoo's split-adjusted OHLC, not dividend-adjusted; keep `dividend` and `split_ratio` as explicit columns, and rebuild `close_raw` (the price as traded).** A total return is then `(close_t + dividend_t)/close_{t-1} − 1`, which is transparent and easy to explain. `close_raw` matches historical option strikes.
+- **Yahoo's `Adj Close` is not stored.** Yahoo rescales the whole past series at every dividend, so cached and newly downloaded values would mix scales at the join.
+- **`dividend=0.0` and `split_ratio=1.0` on days with neither are Yahoo's own "none" values, not fills.** Missing prices stay NaN.
+- **Price cache: one parquet file per ticker in `data/cache/prices/`, history from 2000-01-01.** Each refresh downloads only the tail, plus a 10-day overlap. If an overlapping close changed by more than 0.01%, or a new split appears, the full history is downloaded again, because Yahoo re-adjusts all past prices after a split.
+- **Only completed sessions are cached (16:00 ET close + 2 h settle).** A partial intraday bar is never written.
+- **An empty download raises instead of caching an empty table** (refuse rather than guess).
+- **Data paths are in `emc/paths.py`, under `<repo>/data` by default; the `EMC_DATA_DIR` environment variable overrides it.**
