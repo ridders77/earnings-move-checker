@@ -1,5 +1,5 @@
 # Local data — never commit (licensed / raw market data)
-data/
+/data/
 *.parquet
 *.csv
 
