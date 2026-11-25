@@ -1,0 +1,21 @@
+# Local data — never commit (licensed / raw market data)
+data/
+*.parquet
+*.csv
+
+# Environment
+.venv/
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+build/
+dist/
+
+# Editors / OS
+.vscode/
+.idea/
+Thumbs.db
