@@ -49,3 +49,18 @@ def get_setting(name: str, env_file: Path | None = None) -> str | None:
     if value is None:
         value = read_env_file(env_file or ENV_FILE).get(name)
     return value.strip() or None if value is not None else None
+
+
+# ---------------------------------------------------------------------------
+# Stage 2 (maths) constants. Code-level settings, not secrets: kept here so
+# every threshold lives in one place and is visible in review.
+# ---------------------------------------------------------------------------
+
+# Refuse a straddle whose (ask_C + ask_P - bid_C - bid_P) / (mid_C + mid_P)
+# is above this: a 10% round-trip spread makes the mid too uncertain.
+MAX_STRADDLE_REL_SPREAD: float = 0.10
+
+# Continuously compounded risk-free rate used only when FRED (DTB3) is
+# unreachable and nothing is cached. Close to the 3-month T-bill in Nov 2026
+# (DTB3 4.13-4.18%). Results using it are stamped rate_source="fallback".
+FALLBACK_RISK_FREE_RATE: float = 0.042

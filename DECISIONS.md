@@ -35,3 +35,14 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **Done-check closes use split-adjusted `close`; the session window follows CLAUDE.md** (BMO: previous close → announcement-day close; AMC: announcement-day close → next close). UNKNOWN timing gets no window: closes stay NaN.
 - **Done-check adds independent sanity checks that need no SEC data:** a weekday that differs from the ticker's usual day, more volume the day before than on the reaction day, no volume spike (<1.5× the 20-session median), a move over 10%, an ex-dividend or split inside the window, price sessions that disagree with the NYSE calendar, and 55–125-day spacing between announcements. These are heuristics for review, not ground truth.
 - **The audit table (`data/reports/stage1_sec_audit.csv`) is saved beside the check**, so every confirmation or conflict can be traced to an accession number.
+
+## Stage 2: maths
+
+- **European Black-Scholes (forward form) on American single-stock options.** Short-dated, near-the-money options have almost no early-exercise value (early exercise only pays for a call just before an ex-dividend date, or a deep in-the-money put). An ex-dividend date before expiry is flagged on the result, not refused.
+- **Prices are `e^{-r·T_discount} × Black76(F, K, σ, T_variance)` with two clocks:** variance time is trading time (/252) and discount time is calendar ACT/365, because volatility only accrues when the market trades, but interest accrues every day. The implied forward uses calendar time too.
+- **Implied vol: `brentq` on [1e-4, 5.0]. Below intrinsic, at/above the no-arbitrage bound (call ≥ D·F, put ≥ D·K) or no root in the bracket → NaN with the reason logged.** Never clipped.
+- **Implied forward: legs with a missing mid are skipped; among the remaining strikes the 3 nearest spot are used (median).** The median ignores one bad quote, and skipping is not filling.
+- **The risk-free rate loader lives in `emc/data/rates.py`, not in the maths module.** Maths stays pure (no network); the rate is passed in with its `rate_source`.
+- **DTB3 (bank-discount basis) is converted to a continuously compounded rate: `r = −(365/91)·ln(1 − d·91/360)`.** Black-Scholes needs a continuous rate; the conversion adds ~8 bp at 4% and is one line to explain.
+- **DTB3 cache refreshes after 24 h, or never for a date that already has a later observation (the value can no longer change).** If FRED fails, a cached copy is used (`rate_source="fred_cache"`), else `FALLBACK_RISK_FREE_RATE = 0.042` (`rate_source="fallback"`), close to DTB3 (4.13–4.18%) in late Nov 2026.
+- **Stage 2 thresholds (`MAX_STRADDLE_REL_SPREAD`, `FALLBACK_RISK_FREE_RATE`) are plain constants in `settings.py`,** not `.env` values: they are part of the method and should be visible in review.
