@@ -336,6 +336,9 @@ def handcheck_section(ev: EarningsEvent, res: dict[str, ImpliedMoveResult], quot
               f"- calendar time: T1 = {d1.t_calendar:.6f}, T2 = {d2.t_calendar:.6f} -> E = {e_cal:.8f}, move {fmt(move_cal * 100, 2)}%",
               f"- calendar-time sigmas would be {math.sqrt(w1 / d1.t_calendar):.4f} and {math.sqrt(w2 / d2.t_calendar):.4f} "
               f"(vs {b.sigma1:.4f} and {b.sigma2:.4f} in trading time)", ""]
+        if math.isfinite(move_cal) and abs(move_cal / b.implied_move - 1) > 0.10:
+            odd.append(f"{ev.ticker}: two-expiry move is {b.implied_move:.2%} in trading time but {move_cal:.2%} in "
+                       "calendar time; the expiries span different numbers of weekends/holidays")
     else:
         L += [f"- **Refused:** {b.refusal_reason}", ""]
         odd.append(f"{ev.ticker} two-expiry refused: {b.refusal_reason}")
@@ -369,7 +372,7 @@ NOT_YET_TESTED = [
     "Snapshot-to-snapshot stability: the same event's two-expiry E across consecutive daily snapshots "
     "(needs several on-schedule snapshots; only one off-schedule snapshot exists today).",
     "Freshness rule on real on-schedule snapshot files (so far only tested on fixtures and live chains).",
-    "Realised vs implied for these 3 events (scripts/post_event_check.py after 17 Dec 2026), including SEC confirmation "
+    "Realised vs implied for these 3 events (scripts/post_event_check.py on or after 18 Dec 2026), including SEC confirmation "
     "of date and timing for upcoming events.",
     "Exceedance rate vs the 42% benchmark: needs implied moves for many past events (stage 3 data), not just 3.",
     "An AMC event where the first eligible expiry is the very next session (e.g. a Thursday AMC with a Friday weekly): "
@@ -433,12 +436,14 @@ def part_b(tickers: list[str] | None, capture: bool, today: dt.date) -> pd.DataF
         tm = f"{e['two_expiry_move']:.2%}" if e["two_expiry_move"] is not None else "refused"
         table.append(f"| {e['ticker']} | {e['announce_date']} | {e['timing']} | {sm} | {tm} | {st} (unconfirmed date) |")
 
+    last = index[index["date_et"] == latest].iloc[0]
+    span = f"{last['first_ts'].tz_convert(ET):%H:%M}-{last['last_ts'].tz_convert(ET):%H:%M} ET"
     md = [f"# Stage 2 hand-check: implied moves ({dt.datetime.now(ET):%Y-%m-%d %H:%M} ET)", "",
           "Every number below comes from `emc.maths` (tested Python). Each step is written out so it can be redone "
           "with a calculator. Conventions: trading time T = (share of today's session left + whole sessions to expiry) "
           "/ 252 for variance; calendar ACT/365 for discounting; mids = (bid + ask)/2.", "",
           f"Snapshot status: latest emc-data snapshot is {latest}, "
-          f"{'on' if on_schedule else '**OFF schedule** (taken 11:52-12:05 ET, outside 14:30-16:00), so the maths would refuse it as stale'}. "
+          f"{'on schedule' if on_schedule else f'**OFF schedule** (taken {span}, outside 14:30-16:00), so the maths would refuse it as stale'}. "
           "Quotes used are listed per event.", "",
           "## Results", "", *table, "",
           "Candidates (ranked by near-ATM open interest in the first two eligible expiries):", "",
