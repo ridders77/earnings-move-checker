@@ -42,6 +42,7 @@ USER_AGENT = "earnings-move-checker Ridley Dawrant 340224103+ridders77@users.nor
 TICKERS_URL = "https://www.sec.gov/files/company_tickers.json"
 SUBMISSIONS_URL = "https://data.sec.gov/submissions/{name}"
 MIN_INTERVAL_S = 0.125  # 8 requests/s at most, under SEC's 10/s limit
+BACKOFF_AFTER_REFUSAL = dt.timedelta(minutes=10)  # after a 403/429, stop asking for a while
 
 TTL_TICKERS = dt.timedelta(days=7)
 TTL_SUBMISSIONS = dt.timedelta(hours=12)  # the main file gains new filings
@@ -116,6 +117,7 @@ class SecClient:
 
     _lock = threading.Lock()
     _last_request = 0.0
+    _refused_until: dt.datetime | None = None  # process-wide circuit breaker
 
     def __init__(self, cache_dir: Path | str | None = None, offline: bool = False, session: Any = None) -> None:
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE_DIR / "sec"
@@ -152,6 +154,9 @@ class SecClient:
                 return json.loads(path.read_text(encoding="utf-8"))
         if self.offline:
             raise SecUnavailable(f"offline and no cached copy of {cache_name}")
+        blocked = SecClient._refused_until
+        if blocked is not None and dt.datetime.now(dt.UTC) < blocked:
+            return self._stale_or_raise(path, f"SEC refused an earlier request; not retrying before {blocked:%H:%M} UTC")
 
         self._throttle()
         try:
@@ -161,6 +166,8 @@ class SecClient:
         if r.status_code != 200:
             m = re.search(r"Reference ID:\s*([\w.]+)", r.text or "")
             ref = f" (SEC reference {m.group(1)})" if m else ""
+            if r.status_code in (403, 429):
+                SecClient._refused_until = dt.datetime.now(dt.UTC) + BACKOFF_AFTER_REFUSAL
             return self._stale_or_raise(path, f"{url}: HTTP {r.status_code}{ref}")
         data = r.json()
         path.parent.mkdir(parents=True, exist_ok=True)

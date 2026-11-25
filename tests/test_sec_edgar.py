@@ -105,6 +105,15 @@ def test_refusal_without_cache_raises_with_reference(tmp_path):
         SecClient(cache_dir=tmp_path, session=FakeSession(403)).cik("TEST")
 
 
+def test_refusal_stops_further_requests(tmp_path):
+    sess = FakeSession(403)
+    c = SecClient(cache_dir=tmp_path, session=sess)
+    for _ in range(3):
+        with pytest.raises(SecUnavailable):
+            c.cik("TEST")
+    assert len(sess.urls) == 1  # only the first request went out
+
+
 def test_refusal_with_stale_cache_uses_cache(tmp_path, caplog):
     shutil.copy(FIX / "company_tickers.json", tmp_path / "company_tickers.json")
     old = time.time() - 30 * 86400
