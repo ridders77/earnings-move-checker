@@ -60,3 +60,8 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **`allow_unconfirmed=True` stamps `date_status="unconfirmed"`.** Upcoming announcements cannot have an 8-K yet, so the maths must run on them; whether an unconfirmed result may feed a live verdict is a stage 4 refusal rule.
 - **A fallback risk-free rate is flagged on the result; an ex-dividend date between the snapshot and the last expiry used is flagged (not refused).**
 - **Rate sensitivity measured on a realistic CRM-like fixture (spot 198.40, 9- and 16-day expiries, 55%/45% vol, ±1.5% quotes): moving r by ±1 pp changes the straddle implied move by exactly 0 and the two-expiry move by 0.014%.** The forward is read from the market (`F = K + e^{rT}(C−P)`, with C−P small), so r only shifts it by 0.0003; the strike never changes. A stale or fallback rate is therefore harmless here.
+- **Realised move window from the NYSE calendar, not from whichever rows the price table has.** A missing close is then visible as missing (refused) instead of silently using the neighbouring day.
+- **A BMO announcement on a non-trading day reacts on the next session; an AMC one is measured from the last session before it.** Rare, but defined rather than crashing.
+- **Dividends going ex in `(date0, date1]` are added back to the second close (total-return move, `dividend_adjusted=True`);** an ex-date on `date0` is not, because that close is already ex.
+- **`compare_moves` returns `move_ratio = NaN, exceeded = None` if the implied move is missing or ≤ 0,** rather than a ratio against nothing.
+- **42% benchmark: `P(|Z| > √(2/π)) = 2·(1 − N(0.7979)) = 0.42494`,** tested with `scipy.stats.norm` and checked by a 2-million-draw simulation.
