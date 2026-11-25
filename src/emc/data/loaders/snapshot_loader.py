@@ -276,6 +276,7 @@ class SnapshotLoader(OptionsLoader, EarningsLoader):
         for date_et, path in self._paths("earnings", start, end):
             df = pd.read_parquet(path)[EARNINGS_EVENTS_COLUMNS].copy()
             df["announce_date"] = df["announce_date"].astype(object)
+            df["source"] = self.source
             df["snapshot_date"] = date_et
             frames.append(df)
         if not frames:
@@ -298,6 +299,7 @@ class SnapshotLoader(OptionsLoader, EarningsLoader):
                 continue
             df = df[EARNINGS_EVENTS_COLUMNS].copy()
             df["announce_date"] = df["announce_date"].astype(object)
+            df["source"] = self.source
             log.info("%s: earnings from snapshot %s", ticker, date_et)
             return df.reset_index(drop=True)
         log.warning("%s: no earnings snapshot lists this ticker", ticker)

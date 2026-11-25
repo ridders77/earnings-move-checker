@@ -146,6 +146,7 @@ def test_earnings_latest_snapshot_wins(fake_repo):
     a = ld.get_earnings_events("AAPL")
     assert list(a.columns) == EARNINGS_EVENTS_COLUMNS
     assert a["announce_date"].tolist() == [D(2027, 1, 28)]  # moved date; old 27 Jan not kept
+    assert (a["source"] == "snapshot").all()
     assert ld.get_earnings_events("MSFT")["announce_date"].tolist() == [D(2027, 1, 26)]
     hist = ld.load_earnings_snapshots()
     assert len(hist) == 3 and "snapshot_date" in hist.columns
