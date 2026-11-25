@@ -89,7 +89,7 @@ The maths and study code only ever take these tables, so swapping the data sourc
 - Small commits with clear messages after each working step.
 
 ## How the owner works
-He has little time. Use plan mode, keep plans short, and at the end of each stage give him:
+He has little time. Stages run unattended in auto mode; record decisions in DECISIONS.md. Keep plans short, and at the end of each stage give him:
 1. What was built
 2. What to check (one or two commands)
 3. Anything that needs his decision
@@ -97,9 +97,9 @@ He has little time. Use plan mode, keep plans short, and at the end of each stag
 Don't ask him questions you can answer from this file.
 
 ## Stages
-0. Setup + daily collector running ← current
+0. Setup + daily collector running
 1. Data layer (prices, earnings calendar with timing, validation, caching)
-2. Maths (both implied-move methods, realised move, tests hand-checked on 3 real announcements)
+2. Maths (both implied-move methods, realised move, tests hand-checked on 3 real announcements) ← current
 3. Study (dataset, statistics, calibration, backtest with costs, findings)
 4. AI layer (analyst + devil's advocate, structured output, refusal rules)
 5. README, charts, CV bullet
