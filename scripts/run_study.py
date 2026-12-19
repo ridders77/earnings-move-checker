@@ -30,7 +30,14 @@ from emc.data.rates import RateLoader
 from emc.data.sec_edgar import SecClient
 from emc.paths import DATA_DIR, REPO_ROOT
 from emc.study.analysis import analyse, json_ready, to_markdown
-from emc.study.dataset import ENTRY_OFFSETS, STUDY_END, STUDY_START, StudyInputs, build_dataset
+from emc.study.dataset import (
+    ENTRY_OFFSETS,
+    STUDY_END,
+    STUDY_START,
+    StudyInputs,
+    build_dataset,
+    filings_with_predecessors,
+)
 from emc.study.universe import UNIVERSE
 
 STUDY_DIR = DATA_DIR / "study"
@@ -58,7 +65,7 @@ def main() -> int:
         inputs = StudyInputs(
             wrds=WRDSLoader(start=args.start, end=args.end, offline=args.offline),
             prices=lambda t: PriceLoader().get_prices(t),
-            filings=None if args.no_sec else sec.earnings_filings,
+            filings=None if args.no_sec else filings_with_predecessors(sec),
             rate=RateLoader().get_rate,
         )
         events, audit, tickers = build_dataset(args.tickers, inputs, start=args.start, end=args.end,

@@ -54,6 +54,31 @@ MONEYNESS = 0.25       # strikes kept: spot +/- 25%
 EXIT_MONEYNESS = 1.0   # at exit, look up the strike even after a huge move
 
 
+# SEC's ticker map points to the company that files *today*. When a company
+# re-organised under a new holding company, its earlier 8-Ks sit under the old
+# CIK, so they are added explicitly (names checked on EDGAR, 19 Dec 2026).
+PREDECESSOR_CIKS: dict[str, tuple[int, ...]] = {
+    "DIS": (1001039,),   # TWDC Enterprises 18 Corp. (Walt Disney before the March 2019 holding company)
+    "XOM": (34088,),     # Exxon Mobil Corp (before the 2026 holding company, new CIK 2115436)
+}
+
+
+def filings_with_predecessors(sec: Any) -> Callable[[str, dt.date], pd.DataFrame]:
+    """Wrap ``sec.earnings_filings`` so a ticker's predecessor CIKs are searched too."""
+
+    def get(ticker: str, since: dt.date) -> pd.DataFrame:
+        frames = [sec.earnings_filings(ticker, since)]
+        for cik in PREDECESSOR_CIKS.get(ticker.upper(), ()):
+            frames.append(sec.earnings_filings(ticker, since, cik=cik))
+        frames = [f for f in frames if len(f)]
+        if not frames:
+            return pd.DataFrame(columns=FILING_COLUMNS)
+        out = pd.concat(frames, ignore_index=True).drop_duplicates("accession")
+        return out.sort_values("acceptance_et").reset_index(drop=True)
+
+    return get
+
+
 @dataclass
 class StudyInputs:
     """Data access for the study (each piece injectable for offline tests).

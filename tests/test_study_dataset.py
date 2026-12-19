@@ -164,3 +164,24 @@ def test_split_inside_the_trade_refuses_it(setup):
     assert r["implied_status"] == "ok"                 # the implied move is unaffected
     assert "stock split 7:1" in r["trade_reason"]
     assert np.isnan(r.get("ret_long_mid", np.nan)) and np.isnan(r.get("hold_long_mid", np.nan))
+
+
+def test_predecessor_ciks_are_searched():
+    from emc.study.dataset import filings_with_predecessors
+
+    calls = []
+
+    class Sec:
+        def earnings_filings(self, ticker, since, cik=None):
+            calls.append(cik)
+            acc = "new" if cik is None else f"old{cik}"
+            return pd.DataFrame({"accession": [acc, "dup"], "form": ["8-K"] * 2, "filing_date": [d(2020, 1, 1)] * 2,
+                                 "acceptance_et": [pd.Timestamp("2020-01-01 07:00", tz=ET)] * 2,
+                                 "items": ["2.02"] * 2})[FILING_COLUMNS]
+
+    f = filings_with_predecessors(Sec())("DIS", d(2010, 1, 1))
+    assert calls == [None, 1001039]
+    assert sorted(f["accession"]) == ["dup", "new", "old1001039"]   # duplicates removed
+    calls.clear()
+    filings_with_predecessors(Sec())("AAPL", d(2010, 1, 1))
+    assert calls == [None]
