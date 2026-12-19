@@ -31,7 +31,7 @@ src/emc/
       base.py         # OptionsLoader / EarningsLoader interfaces
       yfinance_loader.py
       snapshot_loader.py   # reads emc-data snapshots
-      wrds_loader.py       # stub until WRDS access is approved
+      wrds_loader.py       # OptionMetrics quotes + I/B/E/S dates (docs/wrds_setup.md)
   maths/
     implied_move.py   # straddle method + two-expiry term-structure method
     realised_move.py
@@ -99,7 +99,7 @@ Don't ask him questions you can answer from this file.
 ## Stages
 0. Setup + daily collector running
 1. Data layer (prices, earnings calendar with timing, validation, caching)
-2. Maths (both implied-move methods, realised move, tests hand-checked on 3 real announcements) ← current
-3. Study (dataset, statistics, calibration, backtest with costs, findings)
+2. Maths (both implied-move methods, realised move, tests hand-checked on 3 real announcements)
+3. Study (dataset, statistics, calibration, backtest with costs, findings) ← current
 4. AI layer (analyst + devil's advocate, structured output, refusal rules)
 5. README, charts, CV bullet

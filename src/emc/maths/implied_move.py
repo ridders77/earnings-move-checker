@@ -18,8 +18,9 @@ alive *after* it:
 * UNKNOWN timing: the window is undefined, so refuse.
 
 Freshness. Quotes must be live: an emc-data snapshot must be ``on_schedule``
-(14:30-16:00 ET on a full trading day); a live yfinance chain must be taken
-during market hours. Anything else is refused as stale.
+(14:30-16:00 ET on a full trading day); a live yfinance chain, or WRDS
+(OptionMetrics) end-of-day quotes, must be taken during market hours on a
+trading day. Anything else is refused as stale.
 
 Quote checks, on every leg used: refuse if a bid or ask is missing, a bid is
 <= 0 (no real buyer: the mid is meaningless) or ask < bid (crossed). Refuse
@@ -323,7 +324,9 @@ def check_freshness(source: str, ts: pd.Series) -> str | None:
     """Reason the quotes are stale, or None if they are live.
 
     * ``snapshot``: every quote on schedule (14:30-16:00 ET, full trading day).
-    * ``yfinance`` (live chain): every quote taken during market hours.
+    * ``yfinance`` (live chain) and ``wrds`` (OptionMetrics end-of-day quotes,
+      stamped 1 minute before the close): every quote taken during market hours
+      of a trading day.
     * any other source: no freshness rule yet, so refuse.
     """
     ts = pd.to_datetime(pd.Series(ts), utc=True)
@@ -333,12 +336,13 @@ def check_freshness(source: str, ts: pd.Series) -> str | None:
             first = t["snapshot_et"].min()
             return f"stale: snapshot taken {first:%Y-%m-%d %H:%M} ET is off schedule"
         return None
-    if source == "yfinance":
+    if source in ("yfinance", "wrds"):
+        what = "live chain" if source == "yfinance" else "WRDS quotes"
         for x in ts.dt.tz_convert(ET):
             d = x.date()
             close = session_close(d)
             if close is None or not (dt.datetime.combine(d, SESSION_OPEN, tzinfo=ET) <= x < close):
-                return f"stale: live chain taken {x:%Y-%m-%d %H:%M} ET, outside market hours"
+                return f"stale: {what} taken {x:%Y-%m-%d %H:%M} ET, outside market hours"
         return None
     return f"stale: no freshness rule for source {source!r}"
 

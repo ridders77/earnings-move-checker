@@ -82,12 +82,17 @@ def reaction_session(d: dt.date, timing: str) -> dt.date | None:
     return None
 
 
-def confirm_events(events: pd.DataFrame, filings: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Match Yahoo events to SEC 8-K Item 2.02 filings (see module docstring).
+def confirm_events(
+    events: pd.DataFrame, filings: pd.DataFrame, primary: str = "yfinance"
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Match candidate events to SEC 8-K Item 2.02 filings (see module docstring).
 
     Args:
-        events: standard earnings-events table from Yahoo (one ticker).
+        events: standard earnings-events table from Yahoo or I/B/E/S (one ticker).
         filings: :data:`FILING_COLUMNS` frame for the same ticker.
+        primary: name of the candidate source, used in the ``source`` label
+            ``f"{primary}+sec_8k"`` ("yfinance" for Yahoo, "ibes" for I/B/E/S).
+            The audit table's ``yahoo_*`` columns then hold that source's values.
 
     Returns:
         (events, audit): the standard table with confirmation applied, and a
@@ -128,13 +133,13 @@ def confirm_events(events: pd.DataFrame, filings: pd.DataFrame) -> tuple[pd.Data
                     if y not in (s, "UNKNOWN"):  # filling in UNKNOWN is not a conflict
                         rec["conflict"] = f"timing: yahoo {y}, sec {s}"
                 elif y_rs is not None and y_rs == reaction_session(a_d, s):
-                    row.update(source="yfinance+sec_8k")
+                    row.update(source=f"{primary}+sec_8k")
                 else:
                     row.update(announce_date=a_d, timing=s, source="sec_8k")
                     rec["conflict"] = f"date/timing: yahoo {D} {y}, sec {a_d} {s}"
             else:  # INTRADAY filing
                 if y_rs is not None and y_rs <= a_d:
-                    row.update(source="yfinance+sec_8k")
+                    row.update(source=f"{primary}+sec_8k")
                 else:
                     row.update(announce_date=a_d, timing="UNKNOWN", source="sec_8k")
                     rec["conflict"] = f"intraday filing {f['acceptance_et']:%H:%M} ET; yahoo {D} {y}"

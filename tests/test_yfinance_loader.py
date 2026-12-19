@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from emc.data.loaders.wrds_loader import WRDSLoader
 from emc.data.loaders.yfinance_loader import (
     YFinanceLoader,
     chain_to_quotes,
@@ -86,11 +85,6 @@ def test_earnings_frame_to_events():
     assert out["announce_date"].tolist() == [dt.date(2026, 7, 30), dt.date(2026, 11, 2), dt.date(2027, 1, 28)]
     assert out["timing"].tolist() == ["UNKNOWN", "BMO", "AMC"]
     assert not out["confirmed"].any()
-
-
-def test_wrds_stub_raises():
-    with pytest.raises(NotImplementedError, match="WRDS"):
-        WRDSLoader().get_option_quotes("AAPL")
 
 
 # ---- live ----------------------------------------------------------------

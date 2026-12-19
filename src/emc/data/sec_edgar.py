@@ -214,13 +214,14 @@ class SecClient:
         m = parse_company_tickers(self.get_json(TICKERS_URL, "company_tickers.json", TTL_TICKERS))
         return m[ticker.upper()]
 
-    def earnings_filings(self, ticker: str, since: dt.date) -> pd.DataFrame:
+    def earnings_filings(self, ticker: str, since: dt.date, cik: int | None = None) -> pd.DataFrame:
         """8-K filings with Item 2.02 for ``ticker`` accepted on or after ``since``.
 
         Reads ``filings.recent`` and, when it does not reach back to ``since``,
-        the older pages listed in ``filings.files``.
+        the older pages listed in ``filings.files``. ``cik`` overrides the
+        ticker lookup (for a predecessor company's filings).
         """
-        cik = self.cik(ticker)
+        cik = self.cik(ticker) if cik is None else cik
         main_name = f"CIK{cik:010d}.json"
         sub = self.get_json(SUBMISSIONS_URL.format(name=main_name), main_name, TTL_SUBMISSIONS)
         frames = [parse_submissions(sub["filings"]["recent"])]

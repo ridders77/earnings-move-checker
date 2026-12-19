@@ -74,3 +74,31 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **Early-close days (e.g. 27 Nov 2026) are skipped by the collector,** because a 14:45 ET run is after the 13:00 close and would be off schedule anyway.
 - **The collector also skips a scheduled run if today's options file already exists.** This covers the case where GitHub starts the 18:45 UTC winter trigger 45+ minutes late, which would otherwise give two runs in one day.
 - **The collector carries its own copy of the NYSE holiday rules (it must stay self-contained),** checked day by day against `emc/data/calendar.py` for 2000–2040 with no mismatches.
+
+## Stage 3: WRDS loader and study (19 Dec 2026)
+
+- **Connect to WRDS with `psycopg2`, not the `wrds` package.** `wrds` 3.5.0 pins `pandas<2.3`, which conflicts with pandas 3.1.1; it wraps the same PostgreSQL server (`wrds-pgdata.wharton.upenn.edu:9737`, db `wrds`).
+- **The password is never read by our code.** `WRDS_USERNAME` comes from `.env`; libpq reads the password from the standard pgpass file in the user profile. WRDS's Duo push is approved by hand.
+- **Earnings dates and times from I/B/E/S `ibes.actu_epsus` (quarterly EPS, `anndats`/`anntims`), linked to OptionMetrics by 8-digit CUSIP from `optionm.secnmd`.** Yahoo only reaches back ~10 years; I/B/E/S covers 2010-2025. I/B/E/S dates start unconfirmed and go through the stage 1 SEC 8-K rule (`confirm_events(..., primary="ibes")`, labels `ibes+sec_8k` / `sec_8k`).
+- **I/B/E/S time 00:00:00 is treated as "not recorded" (UNKNOWN), and 09:30-16:00 as UNKNOWN.** Never guessed; SEC acceptance times usually supply the timing anyway.
+- **A ticker maps to the secid that most recently used it.** Tickers get reused; the secid survives renames (FB -> META).
+- **OptionMetrics quotes are stamped 1 minute before the session close (15:59 ET, 12:59 on early-close days).** Its end-of-day best bid/offer are taken just before the close. The `wrds` freshness rule = during market hours of a trading day, like live yfinance chains.
+- **Mapping rules (no repairs):** strike = strike_price/1000; offer 0 -> NaN ask (no offer); bid 0 kept (real "no bid"); `impl_volatility` < 0 (the -99.99 code) -> NaN; `last` NaN (not in the file); only `ss_flag='0'` standard contracts; crossed rows (bid > ask) dropped and counted. Spot = `optionm.secprd` close; missing or non-positive -> refuse the day.
+- **Schema assumptions checked on live WRDS (19 Dec 2026, `scripts/wrds_check.py`, AAPL 28 Jan 2020):** all four tables and columns present (Warwick has I/B/E/S); strike/spot median 0.988, so strike x1000 is right; no -99.99 IV codes (WRDS stores missing IV as null: 55 of 910 rows); no non-standard or crossed rows dropped; all 64 AAPL I/B/E/S events 2010-2025 read AMC. Straddle implied move 4.79%, two-expiry 3.94%.
+- **Raw WRDS results are cached as parquet under `data/cache/wrds/` (gitignored).** Option chains are fetched one query per ticker per year for all needed dates; past years of `secprd` never expire.
+- **Universe: 36 liquid US large caps (src/emc/study/universe.py).** Liquid enough to pass the 10% spread check; simple histories. Survivorship bias is stated in the results, not hidden.
+- **Realised move from Yahoo closes (stage 2 function), not from OptionMetrics.** It is already tested and adds dividends back; every ticker in the universe still trades.
+- **Entry offsets 0 (last close before the news) and 3 (Gao, Xing & Zhang 2018 set-up); exit at the first close after the news.** GXZ use the announcement date as day 0; for AMC events that close is before the news, so we exit at the reaction close instead.
+- **If the exit day is the option's last trading day, it is valued at intrinsic value against that close.** That is what it settles at; it is not a fallback.
+- **Exit quotes looked up with moneyness 1.0** so a big move cannot push the held strike out of the filter.
+- **Costs: "mid" (no costs) and "cross" (buy at ask, sell at bid).** Short returns are per unit of premium received, not per unit of margin.
+- **Intervals: 95% cluster bootstrap by calendar quarter, 5,000 draws, fixed seed.** Events in one reporting season share shocks.
+- **Train 2010-2017, test 2018-2025.** The cheap/rich cut-offs (terciles of implied / trailing mean |realised| over the previous 8 events, min 4) are fitted on train only.
+- **A chain that fails schema validation becomes a refusal reason for that event, not a crash for the ticker.**
+- **First full run (19 Dec 2026, Ridley's laptop): 2,189 events, 35 of 36 tickers.** Three fixes followed:
+  - **Secid chosen per date (`secid_on`).** Disney's 2019 holding-company re-organisation moved DIS to a new secid, so only 27 post-2019 events were found. Rule: use the ticker's current holder if it already existed on that date (covers FB -> META), otherwise the secid whose DIS name record was in force that day. I/B/E/S is linked through the CUSIPs of every secid used.
+  - **A trade held across a stock split is refused** (split_ratio from the Yahoo price table, in (entry, max(exit, expiry)]). Netflix split 7:1 on its 15 Jul 2015 results day; the post-split close against the pre-split strike made the hold-to-expiry mean jump (offset 3, train: +17%, CI up to +44%).
+  - **Refusal reasons are grouped** with dates, tickers and numbers removed, and the ticker log reports I/B/E/S events and SEC-confirmed counts. XOM produced 0 rows; SEC does show Item 2.02 8-Ks for Exxon (e.g. 06:31 ET on 31 Oct 2025), so the gap is on the I/B/E/S/OptionMetrics side and the new log will show where.
+- **October 2025 events have no OptionMetrics quotes:** the WRDS copy ends before them. They are refused with that reason.
+- **Second run diagnosis: DIS and XOM events were unconfirmed because SEC's ticker map points to a new holding company's CIK.** DIS -> 1744489 (since 2019; before that TWDC Enterprises 18 Corp, CIK 1001039); XOM -> 2115436 (2026 holding company; before that Exxon Mobil Corp, CIK 34088). The study now also searches these predecessor CIKs (`PREDECESSOR_CIKS`, a short explicit list checked on EDGAR) rather than relaxing the confirmation rule. Checked: 91 Item 2.02 8-Ks for XOM and 69 for DIS from 2010.
+- **Final full run (19 Dec 2026): all 36 tickers, 2,290 confirmed events.** Findings in docs/findings.md, quoted from `results/stage3_summary.md` (committed from Ridley's run; aggregates only).

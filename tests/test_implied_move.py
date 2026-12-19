@@ -343,3 +343,14 @@ def test_rate_sensitivity_of_straddle_is_small(make_chain):
               f"forward {base['straddle'].forward1:.4f} -> {bumped['straddle'].forward1:.4f}, "
               f"strike {bumped['straddle'].strike}")
         assert rel < 0.005
+
+
+def test_wrds_freshness_rule():
+    from emc.maths.implied_move import check_freshness
+
+    ok = pd.Series([pd.Timestamp("2020-03-03 20:59", tz="UTC")])          # 15:59 ET
+    assert check_freshness("wrds", ok) is None
+    after = pd.Series([pd.Timestamp("2020-03-03 21:30", tz="UTC")])       # 16:30 ET
+    assert "WRDS quotes" in check_freshness("wrds", after)
+    weekend = pd.Series([pd.Timestamp("2020-03-07 20:59", tz="UTC")])
+    assert check_freshness("wrds", weekend).startswith("stale")
