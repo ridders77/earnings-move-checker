@@ -143,3 +143,24 @@ def test_unknown_ticker_is_logged(setup):
     events, _, tlog = build_dataset(["NOPE"], inputs)
     assert events.empty
     assert tlog.iloc[0]["status"] == "failed" and "not found" in tlog.iloc[0]["reason"]
+
+
+def test_split_inside_the_trade_refuses_it(setup):
+    from emc.study.dataset import split_between
+
+    inputs, _ = setup
+    base = inputs.prices
+
+    def with_split(t):
+        p = base(t).copy()
+        p.loc[[x == d(2020, 3, 4) for x in p["date"]], "split_ratio"] = 7.0
+        return p
+
+    assert split_between(with_split("TEST"), "TEST", d(2020, 3, 3), d(2020, 3, 6)) == 7.0
+    assert split_between(with_split("TEST"), "TEST", d(2020, 3, 4), d(2020, 3, 6)) is None  # on entry day: not inside
+    inputs.prices = with_split
+    events, _, _ = build_dataset(["TEST"], inputs, start=d(2020, 3, 1), end=d(2020, 3, 4), entry_offsets=(0,))
+    r = events.iloc[0]
+    assert r["implied_status"] == "ok"                 # the implied move is unaffected
+    assert "stock split 7:1" in r["trade_reason"]
+    assert np.isnan(r.get("ret_long_mid", np.nan)) and np.isnan(r.get("hold_long_mid", np.nan))

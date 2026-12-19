@@ -268,3 +268,40 @@ def test_postgres_connection_needs_username_and_never_a_password(monkeypatch, tm
     assert seen["kw"]["host"] == "wrds-pgdata.wharton.upenn.edu" and seen["kw"]["port"] == 9737
     assert "password" not in seen["kw"]          # libpq reads it from pgpass
     assert seen["rollback"]
+
+
+def test_secid_on_follows_reorganisations_and_renames(fake, tmp_path):
+    # Disney-style: old secid 201 traded as DIS until a 2019 re-organisation moved
+    # the ticker to new secid 202 (old one renamed). Meta-style: 101 renamed FB -> META.
+    extra = pd.DataFrame({
+        "secid": [201, 201, 202],
+        "effect_date": [dt.date(1990, 1, 1), dt.date(2019, 3, 20), dt.date(2019, 3, 20)],
+        "cusip": ["25468710", "25468799", "25468710"],
+        "ticker": ["DIS", "TWDCO", "DIS"],
+        "issuer": ["WALT DISNEY CO", "TWDC ENTERPRISES", "WALT DISNEY CO"],
+    })
+    fake.secnmd = pd.concat([fake.secnmd, extra], ignore_index=True)
+    ld = WRDSLoader(conn=fake, cache_dir=tmp_path)
+    assert ld.secid("DIS") == 202
+    assert ld.secid_on("DIS", dt.date(2015, 5, 5)) == 201
+    assert ld.secid_on("DIS", dt.date(2019, 3, 20)) == 202
+    assert ld.secid_on("DIS", dt.date(2024, 1, 2)) == 202
+    assert ld.study_secids("DIS") == [201, 202]
+    assert ld.cusips("DIS") == ["25468710", "25468799"]
+    # Meta: before the 2022 rename the ticker was FB, but it is the same company.
+    assert ld.secid_on("META", dt.date(2015, 5, 5)) == 101
+
+
+def test_chains_and_spot_use_the_secid_of_the_day(fake, tmp_path):
+    old_day = dt.date(2015, 5, 5)
+    fake.secnmd = pd.concat([fake.secnmd, pd.DataFrame({
+        "secid": [201, 201, 202], "effect_date": [dt.date(1990, 1, 1), dt.date(2019, 3, 20), dt.date(2019, 3, 20)],
+        "cusip": ["25468710", "25468799", "25468710"], "ticker": ["DIS", "TWDCO", "DIS"], "issuer": ["A", "B", "C"],
+    })], ignore_index=True)
+    fake.secprd = pd.concat([fake.secprd, pd.DataFrame({"secid": [201], "date": [old_day], "close": [110.0]})])
+    fake.opprcd = pd.concat([fake.opprcd, pd.DataFrame([
+        opp_row(dt.date(2015, 5, 8), "C", 110, 2.0, 2.1, date=old_day, secid=201),
+        opp_row(dt.date(2015, 5, 8), "P", 110, 1.9, 2.0, date=old_day, secid=201),
+    ])])
+    q = WRDSLoader(conn=fake, cache_dir=tmp_path).get_option_quotes_on("DIS", old_day)
+    assert len(q) == 2 and (q["underlying_price"] == 110.0).all() and (q["ticker"] == "DIS").all()

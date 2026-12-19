@@ -95,3 +95,8 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **Intervals: 95% cluster bootstrap by calendar quarter, 5,000 draws, fixed seed.** Events in one reporting season share shocks.
 - **Train 2010-2017, test 2018-2025.** The cheap/rich cut-offs (terciles of implied / trailing mean |realised| over the previous 8 events, min 4) are fitted on train only.
 - **A chain that fails schema validation becomes a refusal reason for that event, not a crash for the ticker.**
+- **First full run (19 Dec 2026, Ridley's laptop): 2,189 events, 35 of 36 tickers.** Three fixes followed:
+  - **Secid chosen per date (`secid_on`).** Disney's 2019 holding-company re-organisation moved DIS to a new secid, so only 27 post-2019 events were found. Rule: use the ticker's current holder if it already existed on that date (covers FB -> META), otherwise the secid whose DIS name record was in force that day. I/B/E/S is linked through the CUSIPs of every secid used.
+  - **A trade held across a stock split is refused** (split_ratio from the Yahoo price table, in (entry, max(exit, expiry)]). Netflix split 7:1 on its 15 Jul 2015 results day; the post-split close against the pre-split strike made the hold-to-expiry mean jump (offset 3, train: +17%, CI up to +44%).
+  - **Refusal reasons are grouped** with dates, tickers and numbers removed, and the ticker log reports I/B/E/S events and SEC-confirmed counts. XOM produced 0 rows; SEC does show Item 2.02 8-Ks for Exxon (e.g. 06:31 ET on 31 Oct 2025), so the gap is on the I/B/E/S/OptionMetrics side and the new log will show where.
+- **October 2025 events have no OptionMetrics quotes:** the WRDS copy ends before them. They are refused with that reason.

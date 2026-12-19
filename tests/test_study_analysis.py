@@ -82,3 +82,14 @@ def test_signal_refuses_without_training_history():
     df = synthetic_events()
     df = df[[d.year >= 2018 for d in df["announce_date"]]]
     assert analyse(df)["signal"]["status"] == "refused"
+
+
+def test_reason_category_groups_like_reasons():
+    from emc.study.analysis import reason_category
+
+    a = reason_category("expiry 2015-07-24 K=482.5: straddle relative spread 0.1228 > MAX_STRADDLE_REL_SPREAD 0.10")
+    b = reason_category("expiry 2018-10-26 K=1792.5: straddle relative spread 0.1021 > MAX_STRADDLE_REL_SPREAD 0.10")
+    assert a == b == "expiry <date> K=<x>: straddle relative spread <x> > MAX_STRADDLE_REL_SPREAD <x>"
+    assert reason_category("entry chain: AAPL 2025-10-30: no OptionMetrics quotes") == \
+        reason_category("entry chain: MSFT 2025-10-29: no OptionMetrics quotes") == \
+        "entry chain: <ticker> <date>: no OptionMetrics quotes"

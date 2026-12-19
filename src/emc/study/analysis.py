@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import datetime as dt
 import math
+import re
 from typing import Any
 
 import numpy as np
@@ -69,11 +70,25 @@ def period(df: pd.DataFrame, name: str, train_end: dt.date = TRAIN_END) -> pd.Da
     return df[is_train] if name == "train" else df[~is_train]
 
 
+def reason_category(reason: str) -> str:
+    """Refusal reason with the event-specific details removed, so reasons can be counted.
+
+    Example: "expiry 2015-07-24 K=482.5: straddle relative spread 0.1228 > MAX_STRADDLE_REL_SPREAD 0.10"
+    -> "expiry <date> K=<x>: straddle relative spread <x> > MAX_STRADDLE_REL_SPREAD <x>".
+    """
+    r = re.sub(r"\d{4}-\d{2}-\d{2}", "<date>", str(reason))
+    r = re.sub(r"\b[A-Z]{1,5}(?= <date>)", "<ticker>", r)
+    r = re.sub(r"-?\d+(\.\d+)?(e-?\d+)?", "<x>", r)
+    return r
+
+
 def coverage(df: pd.DataFrame, top: int = 8) -> dict[str, Any]:
-    """Counts at each step and the most common refusal reasons (first 70 characters)."""
+    """Counts at each step and the most common refusal reasons (details removed)."""
+    df = _complete(df)
     ok_i = df["implied_status"] == "ok"
     ok_r = df["realised_status"] == "ok"
-    reasons = df.loc[~ok_i, "implied_reason"].dropna().astype(str).str.slice(0, 70).value_counts().head(top)
+    reasons = df.loc[~ok_i, "implied_reason"].dropna().map(reason_category).value_counts().head(top)
+    trade = df.loc[ok_i & df["ret_long_mid"].isna(), "trade_reason"].dropna().map(reason_category)
     return {
         "events": int(len(df)),
         "implied_ok_straddle": int(ok_i.sum()),
@@ -82,6 +97,7 @@ def coverage(df: pd.DataFrame, top: int = 8) -> dict[str, Any]:
         "both_ok_straddle": int((ok_i & ok_r).sum()),
         "trades_with_exit": int(df["ret_long_mid"].notna().sum()),
         "top_refusals": {str(k): int(v) for k, v in reasons.items()},
+        "trade_refusals": {str(k): int(v) for k, v in trade.value_counts().head(top).items()},
     }
 
 
@@ -184,6 +200,9 @@ def to_markdown(s: dict[str, Any]) -> str:
             L.append("| refusal (straddle implied move) | events |")
             L.append("|---|---|")
             L += [f"| {r} | {n} |" for r, n in c["top_refusals"].items()]
+        if c.get("trade_refusals"):
+            L += ["", "| no trade although the implied move was ok | events |", "|---|---|"]
+            L += [f"| {r} | {n} |" for r, n in c["trade_refusals"].items()]
         L.append("")
     L += ["## Is the implied move a fair forecast? (entry = last close before the news)", "",
           "| method | period | n | exceed rate (95% CI) | benchmark | median |realised|/implied (CI) | mean ratio (CI) |",

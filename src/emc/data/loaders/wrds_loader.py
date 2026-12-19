@@ -8,7 +8,9 @@ What comes from where
 * **Spot**: ``optionm.secprd``, the underlying's closing price that day.
 * **Ticker -> security id**: ``optionm.secnmd`` (name history: secid, ticker,
   CUSIP, effective date). OptionMetrics keys everything on ``secid``, which
-  survives ticker changes (FB -> META keeps one secid).
+  survives ticker changes (FB -> META keeps one secid). The secid is chosen
+  per date (:meth:`WRDSLoader.secid_on`), because a re-organisation can move a
+  ticker to a new secid (Disney, 2019).
 * **Earnings dates and times**: I/B/E/S actuals ``ibes.actu_epsus``
   (``anndats`` = announcement date, ``anntims`` = announcement time), linked to
   the OptionMetrics security by 8-digit CUSIP. These are *candidate* dates: they
@@ -401,22 +403,57 @@ class WRDSLoader(OptionsLoader, EarningsLoader):
         self._secids[ticker] = int(latest.index[-1])
         return self._secids[ticker]
 
-    def cusips(self, ticker: str) -> list[str]:
-        """Every 8-digit CUSIP the chosen secid has had (to link I/B/E/S)."""
-        sid = self.secid(ticker)
+    def secid_on(self, ticker: str, d: dt.date) -> int:
+        """The secid that traded as ``ticker`` on date ``d``.
+
+        Rule (two cases, both seen in the study universe):
+
+        * If the company that holds the ticker now already existed on ``d``
+          (its first name record is on or before ``d``), use it. This covers
+          renames: Facebook traded as FB until June 2022 under the same secid
+          that is META today.
+        * Otherwise the ticker belonged to an older security on ``d``: use the
+          secid whose name record with this ticker was in force on ``d``. This
+          covers re-organisations that create a new security under the old
+          ticker: Disney's 2019 holding-company switch gave DIS a new secid,
+          so DIS before March 2019 is the old secid.
+        * If no record matches, the current holder is used and a warning logged.
+        """
+        cur = self.secid(ticker)
         nm = self.secnmd(ticker)
-        return sorted({str(c).strip()[:8] for c in nm.loc[nm["secid"] == sid, "cusip"].dropna()})
+        dates = [_as_date(x) for x in nm["effect_date"]]
+        if d >= min(x for x, sid in zip(dates, nm["secid"], strict=True) if sid == cur):
+            return cur
+        rows = nm.assign(start=dates).sort_values(["secid", "start"])
+        rows["end"] = rows.groupby("secid")["start"].shift(-1)
+        own = rows[(rows["ticker"].astype(str).str.upper() == ticker.upper()) & (rows["start"] <= d)]
+        own = own[[e is None or pd.isna(e) or d < e for e in own["end"]]]
+        if own.empty:
+            log.warning("%s: no security traded under this ticker on %s; using current secid %s", ticker, d, cur)
+            return cur
+        return int(own.sort_values("start")["secid"].iloc[-1])
+
+    def study_secids(self, ticker: str) -> list[int]:
+        """Every secid :meth:`secid_on` can return for a date in [start, end]."""
+        nm = self.secnmd(ticker)
+        checks = {self.start, self.end} | {_as_date(x) for x in nm["effect_date"] if self.start <= _as_date(x) <= self.end}
+        return sorted({self.secid_on(ticker, d) for d in checks})
+
+    def cusips(self, ticker: str) -> list[str]:
+        """Every 8-digit CUSIP of every secid used for the ticker in [start, end] (to link I/B/E/S)."""
+        nm = self.secnmd(ticker)
+        sids = self.study_secids(ticker)
+        return sorted({str(c).strip()[:8] for c in nm.loc[nm["secid"].isin(sids), "cusip"].dropna()})
 
     # ---- spot -----------------------------------------------------------------
 
     def spot_closes(self, ticker: str, dates: Iterable[dt.date]) -> dict[dt.date, float]:
         """Underlying close by date from ``optionm.secprd`` (cached per secid and year)."""
-        sid = self.secid(ticker)
         out: dict[dt.date, float] = {}
-        by_year: dict[int, list[dt.date]] = {}
+        by_year: dict[tuple[int, int], list[dt.date]] = {}
         for d in set(dates):
-            by_year.setdefault(d.year, []).append(d)
-        for year in sorted(by_year):
+            by_year.setdefault((self.secid_on(ticker, d), d.year), []).append(d)
+        for sid, year in sorted(by_year):
             path = self.cache_dir / "secprd" / str(sid) / f"{year}.parquet"
             if path.exists():
                 df = pd.read_parquet(path)
@@ -430,7 +467,7 @@ class WRDSLoader(OptionsLoader, EarningsLoader):
                     path.parent.mkdir(parents=True, exist_ok=True)
                     df.to_parquet(path, index=False)
             m = {_as_date(d): float(c) for d, c in zip(df["date"], df["close"], strict=True) if c is not None}
-            for d in by_year[year]:
+            for d in by_year[(sid, year)]:
                 if d in m:
                     out[d] = m[d]
         return out
@@ -442,12 +479,12 @@ class WRDSLoader(OptionsLoader, EarningsLoader):
 
     def prefetch(self, ticker: str, dates: Iterable[dt.date], max_days: int = 60) -> None:
         """Download (and cache) the raw chains for many dates in one query per year."""
-        sid = self.secid(ticker)
-        todo = sorted(d for d in set(dates) if not self._opprcd_path(sid, d).exists())
-        by_year: dict[int, list[dt.date]] = {}
-        for d in todo:
-            by_year.setdefault(d.year, []).append(d)
-        for year, ds in by_year.items():
+        by_year: dict[tuple[int, int], list[dt.date]] = {}
+        for d in sorted(set(dates)):
+            sid = self.secid_on(ticker, d)
+            if not self._opprcd_path(sid, d).exists():
+                by_year.setdefault((sid, d.year), []).append(d)
+        for (sid, year), ds in by_year.items():
             log.info("%s: downloading %d option-chain day(s) from optionm.opprcd%d", ticker, len(ds), year)
             df = self._query(
                 f"select {', '.join(OPPRCD_COLUMNS)} from optionm.opprcd{int(year)} "
@@ -463,7 +500,7 @@ class WRDSLoader(OptionsLoader, EarningsLoader):
 
     def raw_chain(self, ticker: str, d: dt.date, max_days: int = 60) -> pd.DataFrame:
         """Raw ``opprcd`` rows for ``ticker`` on ``d`` (cached)."""
-        sid = self.secid(ticker)
+        sid = self.secid_on(ticker, d)
         p = self._opprcd_path(sid, d)
         if not p.exists():
             self.prefetch(ticker, [d], max_days)
@@ -500,12 +537,13 @@ class WRDSLoader(OptionsLoader, EarningsLoader):
     def ibes_actuals(self, ticker: str) -> pd.DataFrame:
         """Raw quarterly EPS actuals rows from I/B/E/S for the ticker's CUSIPs (cached)."""
         ticker = ticker.upper()
-        path = self.cache_dir / "ibes" / f"{ticker}_{self.start}_{self.end}.parquet"
-        if path.exists():
-            return pd.read_parquet(path)
         cus = self.cusips(ticker)
         if not cus:
             raise WRDSDataError(f"{ticker}: no CUSIP in optionm.secnmd to link I/B/E/S")
+        # The CUSIP list is part of the key, so a change in the secid rule refetches.
+        path = self.cache_dir / "ibes" / f"{ticker}_{self.start}_{self.end}_{'-'.join(cus)}.parquet"
+        if path.exists():
+            return pd.read_parquet(path)
         df = self._query(
             f"select {', '.join(IBES_COLUMNS)} from ibes.actu_epsus "
             "where cusip = any(%(c)s) and pdicity = 'QTR' and measure = 'EPS' "

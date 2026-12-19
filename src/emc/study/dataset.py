@@ -86,6 +86,22 @@ def effective_expiry(expiry: dt.date) -> dt.date:
     return expiry if is_trading_day(expiry) else previous_trading_day(expiry)
 
 
+def split_between(prices: pd.DataFrame, ticker: str, after: dt.date, until: dt.date) -> float | None:
+    """Split ratio of a split effective in ``(after, until]``, or None if there was none.
+
+    A split changes what one option contract delivers: OptionMetrics then marks
+    the old contracts non-standard and lists new ones, and the raw close is no
+    longer comparable with the old strike. A trade held across a split is
+    therefore refused, never "adjusted" by us. Example: Netflix split 7:1 on
+    15 Jul 2015, its results day.
+    """
+    p = prices[prices["ticker"] == ticker]
+    inside = np.array([after < d <= until for d in p["date"]], dtype=bool)
+    ratios = p.loc[inside, "split_ratio"].astype(float)
+    ratios = ratios[ratios != 1.0]
+    return float(ratios.iloc[0]) if len(ratios) else None
+
+
 def confirmed_events(ticker: str, inputs: StudyInputs, start: dt.date, end: dt.date
                      ) -> tuple[pd.DataFrame, pd.DataFrame, str | None]:
     """I/B/E/S events in [start, end] with SEC confirmation applied.
@@ -193,6 +209,12 @@ def evaluate_event(ev: EarningsEvent, inputs: StudyInputs, prices: pd.DataFrame,
         row["trade_reason"] = f"no straddle: {st.refusal_reason}"
         return row
     entry_q = StraddleQuote(st.call_bid, st.call_ask, st.put_bid, st.put_ask)
+    eff = effective_expiry(st.expiry1)
+    split = split_between(prices, ev.ticker, entry, max(date1, eff))
+    if split is not None:
+        row["trade_reason"] = f"stock split {split:g}:1 between entry {entry} and exit/expiry: trade refused"
+        row["expiry_effective"] = eff
+        return row
     exit_q, how, why = _exit_quote(inputs, ev.ticker, date1, st.expiry1, st.strike)
     row.update(exit_how=how, trade_reason=why)
     if exit_q is not None:
@@ -201,7 +223,6 @@ def evaluate_event(ev: EarningsEvent, inputs: StudyInputs, prices: pd.DataFrame,
         for side in ("long", "short"):
             for pricing in ("mid", "cross"):
                 row[f"ret_{side}_{pricing}"] = straddle_return(entry_q, exit_q, side, pricing)
-    eff = effective_expiry(st.expiry1)
     s_t = inputs.wrds.spot_closes(ev.ticker, [eff]).get(eff, math.nan)
     row.update(expiry_effective=eff, spot_at_expiry=s_t)
     for side in ("long", "short"):
@@ -261,7 +282,11 @@ def build_dataset(tickers: Iterable[str], inputs: StudyInputs, **kw: Any) -> tup
             continue
         rows.extend(r)
         audits.append(a)
-        logs.append({"ticker": t, "status": "ok", "reason": sec_error, "rows": len(r)})
+        n_conf = int(a["confirmed"].astype(bool).sum()) if len(a) else 0
+        logs.append({"ticker": t, "status": "ok", "reason": sec_error, "ibes_events": int(len(a)),
+                     "sec_confirmed": n_conf, "rows": len(r)})
+        if len(r) == 0:
+            log.warning("%s: no rows (%d I/B/E/S events, %d confirmed by SEC)", t, len(a), n_conf)
         log.info("%s: %d row(s)", t, len(r))
     events = pd.DataFrame(rows)
     audit = pd.concat(audits, ignore_index=True) if audits else pd.DataFrame()
