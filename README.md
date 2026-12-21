@@ -36,6 +36,14 @@ Intervals are 95% cluster bootstraps by calendar quarter.
   bid-ask spread; selling every straddle loses 2.0%; a cheap/rich signal fitted on 2010-2017
   makes +2.8% at mid in 2018-2025 but −0.8% after costs.
 
+![Straddle calibration](results/charts/calibration_straddle.png)
+
+![Moves bigger than implied, by method](results/charts/exceedance_by_method.png)
+
+![Strategy returns at mid and after costs](results/charts/strategy_returns.png)
+
+Charts are drawn from the committed aggregates by `python scripts/make_charts.py`.
+
 ## Running it
 
 Python 3.13, Windows. Setup and WRDS access: [docs/wrds_setup.md](docs/wrds_setup.md).

@@ -102,3 +102,10 @@ One line each: what was decided and why. Newest stage at the bottom.
 - **October 2025 events have no OptionMetrics quotes:** the WRDS copy ends before them. They are refused with that reason.
 - **Second run diagnosis: DIS and XOM events were unconfirmed because SEC's ticker map points to a new holding company's CIK.** DIS -> 1744489 (since 2019; before that TWDC Enterprises 18 Corp, CIK 1001039); XOM -> 2115436 (2026 holding company; before that Exxon Mobil Corp, CIK 34088). The study now also searches these predecessor CIKs (`PREDECESSOR_CIKS`, a short explicit list checked on EDGAR) rather than relaxing the confirmation rule. Checked: 91 Item 2.02 8-Ks for XOM and 69 for DIS from 2010.
 - **Final full run (19 Dec 2026): all 36 tickers, 2,290 confirmed events.** Findings in docs/findings.md, quoted from `results/stage3_summary.md` (committed from Ridley's run; aggregates only).
+
+## Stage 5: charts (21 Dec 2026)
+
+- **Charts are drawn only from `results/stage3_summary.json`, not from event-level data.** The event table is built from licensed WRDS data and stays in `data/`; the aggregates are already committed, so anyone can redraw the charts.
+- **Three charts, one claim each:** calibration (straddle realised/implied by implied-move quintile, with y = x), share of moves bigger than implied by method and train/test period against the 42.5% benchmark, and mean strategy return at mid and after costs. Intervals are the study's own quarter-clustered bootstrap CIs; points with whiskers, not bars, because the quantity is an estimate with an interval.
+- **Strategy chart uses entry at the last close before the news and exit at the first close after it (offset 0)** for buy-all and sell-all, all years; the signal uses its out-of-sample test period only, so no in-sample number is shown as a result.
+- **matplotlib 3.11.2 added to requirements.txt (with its pinned dependencies)** for the chart script.
