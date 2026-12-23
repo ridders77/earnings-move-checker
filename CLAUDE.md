@@ -7,7 +7,7 @@ A research tool and study, built in Python. For a US stock with an upcoming earn
 
 It then gives a view: options look **cheap, fair or rich**. Behind it sits a historical study of whether that comparison was ever worth trading after bid-ask costs. The study replicates and stress-tests published findings on straddle returns around earnings.
 
-The owner is a first-year maths student building this for quant internship applications. **He must be able to explain every formula in an interview**, so the maths code must be clear, commented and derived step by step in docstrings.
+The maths code must be clear, commented and derived step by step in docstrings.
 
 ## Ground rules (never break these)
 1. **AI never does the maths.** Every number comes from tested Python. Any LLM layer (stage 4) only reads, judges and writes, and receives numbers as inputs.
@@ -87,14 +87,6 @@ The maths and study code only ever take these tables, so swapping the data sourc
 - Use `logging`, not print, in library code.
 - **Windows machine:** use `pathlib`, no hard-coded `/` paths, and keep the repo outside OneDrive (it lives in `C:\dev\`).
 - Small commits with clear messages after each working step.
-
-## How the owner works
-He has little time. Stages run unattended in auto mode; record decisions in DECISIONS.md. Keep plans short, and at the end of each stage give him:
-1. What was built
-2. What to check (one or two commands)
-3. Anything that needs his decision
-
-Don't ask him questions you can answer from this file.
 
 ## Stages
 0. Setup + daily collector running
