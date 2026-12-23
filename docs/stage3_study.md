@@ -56,18 +56,3 @@ points off the long and the short. That gap is the whole "after costs" question.
 * **Signal**: `richness = implied / mean |realised| of the previous 8
   announcements` (past only, at least 4). Terciles fitted on 2010-2017; cheap →
   long straddle, rich → short straddle, fair → no trade; tested on 2018-2025.
-
-## What an interviewer might ask
-
-* *Why might straddles before earnings earn positive returns?* GXZ's story:
-  investors underestimate the uncertainty that earnings resolve. Alternatives:
-  compensation for jump risk the seller bears, or a sample-period effect.
-* *Why might the result disappear?* Publication (traders arbitrage it), weekly
-  options from ~2011 making the trade cheaper to put on, and costs: a mid-price
-  return a small trader cannot earn.
-* *Why fit cut-offs on 2010-2017 only?* Fitting on all years and reporting the
-  same years is in-sample: the cut-offs would be tuned to the answer.
-* *What biases are left?* Survivorship (today's large caps), liquidity
-  selection (events failing the spread check are dropped, so results are for
-  liquid names), and end-of-day quotes (a real trader near the close may get a
-  slightly different price).

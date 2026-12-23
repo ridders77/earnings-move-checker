@@ -1,12 +1,10 @@
 # The maths behind the Earnings Move Checker
 
 A plain-English guide to every formula in `src/emc/maths/`, in the order you
-need them. Budget 2–3 hours: read each section, redo the worked example on a
-calculator, then try the interview questions without looking.
+need them.
 
-Each section has four parts: **intuition**, **derivation**, **worked example**
-and **what an interviewer might ask**. The examples use round illustrative
-numbers. For real ones, open `data/reports/stage2_handcheck.md` (written by
+Each section has three parts: **intuition**, **derivation** and **worked
+example**. The examples use round illustrative numbers. For real ones, open `data/reports/stage2_handcheck.md` (written by
 `scripts/stage2_check.py`), which shows every quote and step for three real
 upcoming announcements.
 
@@ -76,14 +74,6 @@ market trades, but interest accrues every day.
 Rule of thumb: an at-the-money option is worth about `0.4·F·σ√T`
 (`0.4 × 100 × 0.2 = 8.0`).
 
-### What an interviewer might ask
-
-- *Why is there a `−σ²T/2` in d2?* So that the forward's expected value at expiry equals today's forward (lognormal mean correction, Itô's lemma).
-- *What are N(d1) and N(d2)?* `N(d2)` is the risk-neutral probability of finishing in the money. `N(d1)` is the call's delta, and the probability under the share measure.
-- *Why use the forward instead of S and q?* Single stocks pay discrete dividends. Reading F from put-call parity absorbs them without a dividend model.
-- *These are American options. Why is a European formula OK?* Early exercise only pays for a call just before an ex-dividend date, or for a deep in-the-money put. Our options are short-dated and at the money, so the early-exercise premium is tiny. An ex-dividend date before expiry is flagged.
-- *Is the price increasing in σ?* Yes. Vega `= e^{−rT}F·φ(d1)√T > 0`. This is why implied vol is unique (section 2).
-
 ---
 
 ## 2. Implied volatility (IV)
@@ -131,13 +121,6 @@ Below intrinsic: a call with `F = 110`, `K = 100`, `r = 0` priced at 9.50 is
 below its intrinsic 10.00. No σ works, so the result is NaN: "price below
 intrinsic value".
 
-### What an interviewer might ask
-
-- *Why might a market mid be below intrinsic?* Stale or wide quotes, or an American option near an ex-dividend date where the European bound does not apply. We refuse rather than force a number.
-- *Why Brent and not Newton?* Newton uses vega and is fast, but can overshoot when vega is tiny (deep OTM, short expiry). Brent is guaranteed to converge inside a bracket.
-- *What's the volatility smile?* IV differs by strike, so the market is not lognormal. We only use IVs at the money, interpolated (section 6).
-- *Why do call IV and put IV at the same strike agree?* Put-call parity. With the forward read from the same quotes, they agree up to quote noise. We average them to cancel some of that noise.
-
 ---
 
 ## 3. The forward from put-call parity
@@ -172,12 +155,6 @@ picks that up automatically, so no dividend yield is needed.
 
 With three strikes giving 100.30, 100.31 and 100.95, the median is 100.31. The
 outlier is ignored.
-
-### What an interviewer might ask
-
-- *Why not just use F = S·e^{rT}?* That ignores dividends and borrow costs. The market's own F includes them.
-- *Why the median and not the mean?* One stale quote can move the mean a lot; the median needs two bad quotes to move.
-- *How sensitive is F to r?* Very little. `C − P` is small near the money, so `e^{rT}` multiplies a small number. Moving r by 1 percentage point moved our test forward by 0.0003 (DECISIONS.md).
 
 ---
 
@@ -215,13 +192,6 @@ market expects a move of about 8%.
 Check of the normal approximation: `σ = 0.60`, `T = 5/252`:
 `σ√T = 0.084515`, `× 0.797885 = 0.067434`, so the approximate straddle is
 6.743. The exact Black-Scholes straddle is 6.741. Close.
-
-### What an interviewer might ask
-
-- *Why the strike nearest the forward, not spot?* At-the-money means at the forward, where the call and put have equal time value. Over a few days the two are close anyway.
-- *Why mids?* The fair value is somewhere between bid and ask. We refuse when the spread is too wide (over 10% of the straddle mid) because then the mid is unreliable.
-- *What biases the straddle?* Non-earnings days (overstates), and wide spreads (noise). Discounting is negligible.
-- *Is the straddle the expected move or the standard deviation?* The expected absolute move. The standard deviation is about 1.25× bigger (`1/√(2/π)`).
 
 ---
 
@@ -270,13 +240,6 @@ Thanksgiving: snapshot Wednesday 25 Nov 2026 at 15:00, expiry Friday 27 Nov
 (13:00 close). Thursday is a holiday, Friday counts as 1, so
 `T = (0.1538 + 1)/252`.
 
-### What an interviewer might ask
-
-- *Why 252?* The approximate number of US trading days in a year. The exact number does not matter as long as the same count is used everywhere.
-- *Is a weekend really zero variance?* Not quite: news can arrive on a weekend. Studies find weekends carry only a small fraction of a weekday's variance, so zero is a simple, defensible approximation.
-- *Why count an early-close day as a full day?* Most of a day's variance comes from the overnight gap and the open, not from the last three hours.
-- *Which clock for discounting?* Calendar: interest accrues every day.
-
 ---
 
 ## 6. The two-expiry split
@@ -324,14 +287,6 @@ There is no earnings premium in the prices, so we refuse.
 Interpolation example: `F = 101`, `K_lo = 100` (IV 0.60), `K_hi = 102.5` (IV 0.80):
 `x_lo = −0.00995`, `x_hi = 0.01474`, weight `= 0.403`, so `σ_ATM = 0.681`.
 
-### What an interviewer might ask
-
-- *Why does subtracting remove the earnings?* Both expiries contain the same single jump E; the difference in total variance is only normal days.
-- *What does E ≤ 0 mean in practice?* Either no earnings premium is priced, the date is wrong (the event falls after expiry 1), or the quotes are noisy. All are reasons to refuse.
-- *Why interpolate in ln(K/F)?* Moneyness is multiplicative: 5% up and 5% down are equally far from the money. Log-moneyness is also the natural variable in Black-Scholes (`d1` contains `ln(F/K)`).
-- *Assumption?* That normal-day vol s is the same on both expiries' non-earnings days (a flat "base" term structure). It fails if there are other events (e.g. a Fed meeting) between the two expiries.
-- *Why might the straddle be much bigger than this?* The straddle includes the normal days too. For an event three weeks away, that is about 15 days of `s`.
-
 ---
 
 ## 7. Why √(2/π)
@@ -359,12 +314,6 @@ So for `X ~ N(0, σ²)`, **E|X| = σ·√(2/π)**.
 Standard deviation 7.906%, so the expected absolute move is
 `7.906% × 0.7979 = 6.31%`. In a simulation of 2 million normal draws, the
 mean of |Z| is 0.798 (checked in `tests/test_realised_move.py`).
-
-### What an interviewer might ask
-
-- *Derive E|Z|.* The integral above, in three lines.
-- *What's the median of |Z|?* 0.674 (the 75th percentile of Z). It is below the mean 0.798 because the right tail pulls the mean up.
-- *Is the normal right for earnings moves?* Not quite: real earnings moves have fatter tails. Most of the time the move is smaller than the mean, sometimes much bigger.
 
 ---
 
@@ -394,12 +343,6 @@ close **after** it.
 - AMC Wednesday 25 Nov 2026: close Wednesday → close Friday 27 Nov (Thanksgiving skipped).
 - Dividend: 100 → 101 with 0.50 going ex on the second day: `(101 + 0.50)/100 − 1 = +1.50%`. Without the add-back, it would read +1.00% and understate the move.
 
-### What an interviewer might ask
-
-- *Why close-to-close and not open-to-close?* The implied move prices the whole close-to-close window that an option holder is exposed to.
-- *Simple or log return?* Simple is what a holder made; log returns add across days and match the lognormal model. For moves under 10% they barely differ.
-- *Why add the dividend back?* The ex-dividend drop is not news, and option holders don't get dividends. The total return measures the information shock.
-
 ---
 
 ## 9. The 42% benchmark
@@ -428,12 +371,6 @@ Realised −6%, implied 5%: ratio 1.2, exceeded. Over 100 fairly priced events
 you would expect about 42 exceedances; the binomial standard deviation is
 `√(100 × 0.425 × 0.575) ≈ 4.9`. So 30 would be about 2.5 standard deviations
 low (options rich), and 55 about 2.5 high (options cheap, or fat tails).
-
-### What an interviewer might ask
-
-- *Why isn't it 50%?* Mean > median for |Z|. A few large moves lift the average.
-- *If we see 35%, are options overpriced?* Maybe. Check the sample size (binomial error), fat tails, and whether the comparison uses the straddle (which overstates the earnings move, pushing the rate down).
-- *How would you test it properly?* Many events, the exceedance rate with a confidence interval, and the average of `move_ratio`. Then check whether a straddle bought or sold on that signal makes money after bid-ask costs (stage 3).
 
 ---
 
