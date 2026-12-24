@@ -1,5 +1,7 @@
 # Earnings Move Checker
 
+Write-up on my website: <https://ridders77.github.io/earnings-moves/>
+
 How big a move is the options market pricing for a company's earnings announcement, and how
 big is the move that actually happens? This project measures both, from tested Python only,
 and studies whether the gap was ever worth trading after bid-ask costs.
