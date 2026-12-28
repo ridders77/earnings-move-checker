@@ -47,7 +47,7 @@ points off the long and the short. That gap is the whole "after costs" question.
 
 ## Statistics
 
-* **Exceedance rate** vs the 42.5% benchmark (`P(|Z| > √(2/π))`, docs/maths.md §9).
+* **Exceedance rate** vs the 42.5% benchmark, which applies if moves were normally distributed (`P(|Z| > √(2/π))`, docs/maths.md §9).
 * **Calibration table**: events split into five groups by implied move; in each,
   mean |realised| / mean implied. Near 1 everywhere = well calibrated.
 * **Cluster bootstrap by calendar quarter** for every interval. Events in the
