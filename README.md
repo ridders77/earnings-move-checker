@@ -25,7 +25,7 @@ Intervals are 95% cluster bootstraps by calendar quarter.
 
 | | straddle method | two-expiry method | benchmark |
 |---|---|---|---|
-| moves bigger than implied | 33.8% (31.4–36.2%) | 43.3% (41.4–45.5%) | 42.5% if fairly priced |
+| moves bigger than implied | 33.8% (31.4–36.2%) | 43.3% (41.4–45.5%) | 42.5% if fairly priced and moves were normally distributed |
 | mean \|realised\| / implied | 0.85 (0.82–0.89) | 1.04 (1.00–1.07) | 1 |
 
 * **The earnings jump is priced about right.** The two-expiry estimate matches the benchmark;

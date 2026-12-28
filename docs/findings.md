@@ -8,7 +8,7 @@ bootstraps by calendar quarter. Train = 2010-2017, test = 2018-2025.
 
 ## 1. The straddle overstates the earnings move; the two-expiry estimate does not
 
-| implied-move method | events | share of moves bigger than implied (normal benchmark 42.5%) | mean \|realised\| / implied |
+| implied-move method | events | share of moves bigger than implied (benchmark 42.5%, if moves were normally distributed) | mean \|realised\| / implied |
 |---|---|---|---|
 | straddle (ATM, first expiry after the news) | 2,124 | 33.8% (31.4–36.2%) | 0.85 (0.82–0.89) |
 | two-expiry (term-structure jump variance) | 1,848 | 43.3% (41.4–45.5%) | 1.04 (1.00–1.07) |

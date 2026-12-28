@@ -205,7 +205,7 @@ def to_markdown(s: dict[str, Any]) -> str:
             L += [f"| {r} | {n} |" for r, n in c["trade_refusals"].items()]
         L.append("")
     L += ["## Is the implied move a fair forecast? (entry = last close before the news)", "",
-          "| method | period | n | exceed rate (95% CI) | benchmark | median |realised|/implied (CI) | mean ratio (CI) |",
+          "| method | period | n | exceed rate (95% CI) | benchmark (if moves were normally distributed) | median |realised|/implied (CI) | mean ratio (CI) |",
           "|---|---|---|---|---|---|---|"]
     for m, by in s["forecast"].items():
         for p, f in by.items():

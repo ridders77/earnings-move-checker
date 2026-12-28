@@ -362,7 +362,7 @@ and the mean is above the median.
 2. `P(|X| > σ√(2/π)) = P(|Z| > √(2/π)) = P(|Z| > 0.7979)`.
 3. `= 2(1 − N(0.7979)) = 2(1 − 0.78753) = 0.4249`.
 
-So about **42%** of events should exceed the implied move.
+So about **42%** of events should exceed the implied move, if moves were normally distributed.
 `move_ratio = |realised| / implied` and `exceeded = move_ratio > 1`.
 
 ### Worked example

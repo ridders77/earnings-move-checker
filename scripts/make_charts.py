@@ -76,7 +76,7 @@ def exceedance(s: dict) -> Path:
     fig, ax = plt.subplots(figsize=(6, 4.2))
     bench = f["straddle"]["all"]["benchmark"]
     ax.axhline(bench, color=TEXT2, linewidth=1, linestyle="--")
-    ax.text(-0.58, bench - 0.012, f"fair-pricing\nbenchmark {bench:.1%}", color=TEXT2, fontsize=8, ha="left", va="top")
+    ax.text(-0.58, bench - 0.012, f"benchmark {bench:.1%}\nif moves were\nnormally distributed", color=TEXT2, fontsize=8, ha="left", va="top")
     for j, (method, label, color) in enumerate([("straddle", "Straddle", BLUE), ("two_expiry", "Two-expiry", ORANGE)]):
         for i, (p, _) in enumerate(periods):
             r = f[method][p]

@@ -32,7 +32,7 @@ Intervals: 95% cluster bootstrap by calendar quarter.
 
 ## Is the implied move a fair forecast? (entry = last close before the news)
 
-| method | period | n | exceed rate (95% CI) | benchmark | median |realised|/implied (CI) | mean ratio (CI) |
+| method | period | n | exceed rate (95% CI) | benchmark (if moves were normally distributed) | median |realised|/implied (CI) | mean ratio (CI) |
 |---|---|---|---|---|---|---|
 | straddle | all | 2124 | 33.8% (31.4%–36.2%) | 42.5% | 0.71 (0.66–0.76) | 0.85 (0.82–0.89) |
 | straddle | train | 1060 | 31.5% (28.4%–34.8%) | 42.5% | 0.66 (0.60–0.74) | 0.83 (0.78–0.87) |
